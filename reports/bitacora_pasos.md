@@ -62,3 +62,44 @@
 - **Qué hice:** `git branch -M main` para renombrar la rama local de `master` a `main`.
 - **Por qué:** GitHub usa `main` por defecto; así coinciden local y remoto.
 - **Resultado:** `git status` muestra `No commits yet on main`. El remoto está vacío (`git ls-remote origin` sin salida). Sin commits ni push.
+
+### [2026-12-11 13:12] Paso 9 – `git add .` (hecho por mí)
+- **Fichero:** todo el proyecto salvo `teoria/`
+- **Qué hice:** Ejecuté `git add .` en el terminal de VS Code. Hubo avisos de saltos de línea (LF/CRLF) sin importancia.
+- **Resultado:** Todo preparado para el primer commit.
+
+### [2026-12-11 13:17] Paso 10 – Decisión sobre la bitácora
+- **Qué hice:** Acordado que todas las preguntas y explicaciones se registran en la bitácora de aprendizaje, y que las depuraré yo más tarde.
+
+### [2026-12-11 13:21] Paso 11 – Repositorio público: decisiones
+- **Qué hice:** Revisamos las implicaciones de un repositorio público (correo, material del curso, datasets, rutas personales, bitácoras).
+- **Decisión:** Se publica todo, incluido el correo y las bitácoras.
+- **Pendiente:** primer `git commit` (a la espera de tu salida) y `git push -u origin main` con tu permiso.
+
+### [2026-12-11 13:22] Paso 12 – Primer commit y push (hecho por mí)
+- **Fichero:** repositorio completo (15 ficheros)
+- **Qué hice:** `git commit -m "Actualizar documentación del proyecto y estructura del repositorio"` → `d9e77c7`; después `git push -u origin main`, que respondió `Everything up-to-date`.
+- **Resultado:** `main` y `origin/main` sincronizadas. `teoria/` no está en el commit. Queda por confirmar en el navegador que GitHub muestra el commit.
+- **Pendiente:** las bitácoras tienen cambios posteriores sin commitear.
+
+### Lista de comprobación de la entrega (Aula Virtual · Proyecto IX)
+- **Briefing:** `github.com/Factoria-F5-madrid/DA-Project-Unsupervised-ML` (revisar qué entregables pide).
+- **Formulario:** equipo + nombre del repositorio; el prefijo `https://github.com/Bootcamp-DA-P3/` es fijo.
+- **Problema:** mi repositorio está en `ramongomz-wq`, y el formulario solo acepta repositorios de la organización `Bootcamp-DA-P3`.
+
+**Pasos para entregar**
+1. [ ] Dejar un margen de al menos una hora antes del límite.
+2. [ ] Revisar qué pide el briefing y comprobar que los notebooks necesarios están terminados y en `entrega/`.
+3. [ ] Decidir si las bitácoras (`reports/`) entran en la entrega y hacer su commit.
+4. [ ] `git status` y `git log --oneline`: comprobar que no queda nada sin commitear y que `teoria/` sigue ignorada.
+5. [ ] Fusionar en `main` las ramas que se vayan a entregar (o subirlas aparte, porque `git push -u origin main` solo sube `main`).
+6. [ ] Crear el repositorio **vacío** en `Bootcamp-DA-P3` (Public; sin README, `.gitignore` ni licencia).
+7. [ ] `git remote set-url origin https://github.com/Bootcamp-DA-P3/NOMBRE.git` y `git remote -v` para confirmar.
+8. [ ] `git push -u origin main` (y las ramas necesarias).
+9. [ ] Abrir el repositorio en el navegador y comprobar ficheros, README y commits.
+10. [ ] En el Aula Virtual: elegir equipo, escribir solo el nombre del repositorio y pulsar *Enviar entrega*.
+11. [ ] Opcional: etiquetar la versión entregada con `git tag entrega-v1` y `git push origin entrega-v1`.
+
+**Notas**
+- Las fechas de los commits quedan registradas; las modificaciones posteriores al plazo serán visibles. Consultar al profe si se aceptan cambios posteriores.
+- El repositorio antiguo sigue existiendo con el mismo historial.
