@@ -3,6 +3,7 @@ numpy
 seaborn 
 matplotlib 
 scikit-learn
+scipy
 
 # Al principio del notebook hay una línea de comando que carga los que faltan y comprueba que estén todos instalados.
 # No he usado un entorno virtual porque es una práctica de aprendizaje y quería hacer la prueba.

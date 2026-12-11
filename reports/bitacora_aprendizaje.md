@@ -1283,3 +1283,446 @@ print(f"Varianza explicada acumulada: {pca_10.explained_variance_ratio_.sum():.2
 **🔧 Nivel técnico:** a diferencia de la parte supervisada (donde hacíamos `fit` solo en `X_train`), en clustering no supervisado queremos descubrir la estructura de **todo el conjunto de datos**, por eso aplicamos `fit_transform(X)` al one-hot completo. Además, en espacios de alta dimensión (>100 columnas) las distancias euclídeas pierden contraste (*maldición de la dimensionalidad*); reducir primero con PCA a 10 componentes mejora el rendimiento y la estabilidad de algoritmos basados en distancias como K-Means o DBSCAN.
 
 **✅ Idea clave:** PCA(10) sobre todo `X` → `X_red` como base limpia y rápida para el clustering.
+
+---
+
+## ⭐ DESTACADO · K-Means: método del codo (inercia) y Silhouette
+
+**❓ Duda (ejercicio):** probar distintos valores de `k` en `KMeans` sobre `X_red`, guardar `inertia_` y `silhouette_score`, y pintar ambas curvas.
+
+**🌱 Nivel básico:** K-Means necesita que tú le digas **cuántos grupos (`k`)** buscar. Como en no supervisado no lo sabemos de antemano, probamos varios `k` (de 2 a 10) y miramos dos pistas:
+- **Inercia (método del codo):** mide lo «apretados» que están los puntos alrededor del centro de su grupo. Siempre baja al añadir más grupos; buscamos el **codo** (donde la bajada se frena).
+- **Silhouette:** nota entre `-1` y `+1` que mide si cada punto está bien metido en su grupo y lejos de los demás. **Cuanto más alto, mejor.**
+
+```python
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+
+k_values = range(2, 11)   # empieza en 2: con k=1 silhouette da error
+inercias, silhouettes = [], []
+
+for k in k_values:
+    km = KMeans(n_clusters=k, random_state=42, n_init="auto")
+    labels = km.fit_predict(X_red)
+    inercias.append(km.inertia_)
+    silhouettes.append(silhouette_score(X_red, labels))
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+
+axes[0].plot(list(k_values), inercias, marker="o")
+axes[0].set_title("Método del codo (Inercia)")
+axes[0].set_xlabel("k"); axes[0].set_ylabel("Inercia")
+
+axes[1].plot(list(k_values), silhouettes, marker="o", color="tab:orange")
+axes[1].set_title("Coeficiente de Silhouette")
+axes[1].set_xlabel("k"); axes[1].set_ylabel("Silhouette")
+
+plt.tight_layout()
+plt.show()
+```
+
+**🔧 Nivel técnico:**
+- **Por qué `k` empieza en 2:** `silhouette_score` calcula $s(i) = \frac{b(i) - a(i)}{\max(a(i), b(i))}$, donde $a(i)$ es la distancia media a su propio cluster y $b(i)$ al cluster vecino más cercano. Con $k=1$ no existe cluster vecino y lanza `ValueError`.
+- `km.fit_predict(X_red)` ajusta los centroides y devuelve `km.labels_` (array de enteros `0..k-1`).
+- `km.inertia_` es la suma de distancias euclídeas al cuadrado de cada punto a su centroide (*WCSS*).
+- Si `silhouette_score` tarda demasiado en un dataset grande, acepta `sample_size=2000, random_state=42` para estimarlo sobre una muestra.
+- `plt.subplots(1, 2)` crea 1 fila con 2 gráficos (`axes[0]` izquierda, `axes[1]` derecha).
+
+**✅ Idea clave:** el codo busca dónde se frena la caída de inercia; silhouette busca el pico más alto. `k` siempre ≥ 2.
+
+---
+
+### [2026-12-11] Error `TypeError: 'list' object is not callable` (`silhouettes` vs `silhouette_score`)
+**❓ Duda:** en la línea `silhouettes.append(silhouettes(X_red, km.labels_))` da error.
+
+**🌱 Nivel básico:** pusiste el nombre de tu **lista** (`silhouettes`) con paréntesis como si fuera una función, en vez del nombre de la función de sklearn (**`silhouette_score`**). Además faltaba importarla arriba.
+```python
+from sklearn.metrics import silhouette_score   # arriba, junto al import de KMeans
+...
+silhouettes.append(silhouette_score(X_red, km.labels_))   # ← función, no la lista
+```
+
+**🔧 Nivel técnico:** en Python, poner `()` detrás de algo significa «llamarlo como función». Como `silhouettes` es una `list` (creada con `[]`), Python lanza `TypeError: 'list' object is not callable` («una lista no se puede llamar»). También es muy frecuente que ocurra cuando pisas el nombre de una función con una variable (p. ej. `list = [1, 2]`). Usar `km.fit(X_red)` y luego `km.labels_` es totalmente equivalente a `labels = km.fit_predict(X_red)`.
+
+**✅ Idea clave:** la lista se llama `silhouettes`; la función que calcula la métrica se llama `silhouette_score`.
+
+---
+
+### [2026-12-11] Cuidado con los alias (`as`) al importar
+**❓ Duda:** en `from sklearn.metrics import silhouette_score as silhouettes` seguido de `inercias, silhouettes = [], []`, da error.
+
+**🌱 Nivel básico:** poner `as silhouettes` le cambia el nombre a la función, y dos líneas más abajo `silhouettes = []` **borra** esa función y guarda en su lugar una lista vacía. Además, en `silhouettes_score` sobraba la `s` del medio: es **`silhouette_score`** (en singular).
+
+**🔧 Nivel técnico:** en Python los nombres de funciones y variables comparten el mismo espacio de nombres (*namespace*). Si haces `import f as x` y luego `x = []`, el nombre `x` pasa a apuntar a la lista y pierdes la referencia a la función.
+
+**✅ Idea clave:** no uses `as` con el mismo nombre que una variable tuya; deja `from sklearn.metrics import silhouette_score`.
+
+---
+
+### [2026-12-11] Interpretar Codo + Silhouette: `k=6` (estructura) vs `k=2` (clases)
+**❓ Duda:** «Según estos gráficos, 6 clusters, ¿no?».
+
+**🌱 Nivel básico:** **sí, clavado.** Las dos gráficas coinciden en **`k = 6`**:
+- En el **codo (inercia)** la curva cae fuerte hasta `k = 6` y ahí se aplana.
+- En **Silhouette** el pico máximo está claramente en `k = 6` (por encima de `0.40`, frente a `~0.27` en `k = 2`).
+
+**¿Por qué salen 6 grupos si solo hay 2 clases (comestible/venenosa)?** Porque en la naturaleza hay **varios subtipos morfológicos** de setas comestibles y varios subtipos de setas venenosas. K-Means no conoce la etiqueta «comestible/venenosa», solo agrupa por parecido físico, y encuentra 6 familias bien separadas.
+
+**🔧 Nivel técnico:** esto ilustra la diferencia entre el número de clusters **óptimo según métricas internas** (`k = 6`, mejor compacidad/separación en el espacio de features) y el número de **clases reales** del problema (`k = 2`). Cuando luego comparas `k = 6` con la etiqueta real mediante un `catplot`, es habitual ver que casi cada uno de los 6 clusters es «puro» (casi todo comestible o casi todo venenoso), incluso más puro que forzando `k = 2`.
+
+**✅ Idea clave:** el `k` óptimo de los datos (`6`) no tiene por qué coincidir con el número de etiquetas (`2`); distinguir ambos en las conclusiones demuestra criterio analítico.
+
+---
+
+### [2026-12-11] K-Means final, `catplot`, ARI y NMI (comparar clusters con la etiqueta real)
+**❓ Duda (ejercicio):** entrenar `KMeans`, pintar `sns.catplot(..., kind='count')` para ver cómo se reparten comestibles y venenosas en cada cluster, y calcular ARI y NMI frente a `y_bin`.
+
+**🌱 Nivel básico:** como tenemos la etiqueta real (`class`), podemos hacer una «autopsia» a los clusters que ha creado K-Means sin verla:
+- **`catplot` (`kind="count"`):** dibuja un gráfico de barras por cada cluster (`col="cluster"`), contando cuántas setas `e` y cuántas `p` cayeron dentro. Si un cluster es casi todo `e` y otro casi todo `p`, K-Means ha separado bien las clases.
+- **ARI y NMI:** son dos notas de **0 a 1** que miden cuánto coinciden los clusters con la etiqueta real (`0` = puro azar, `1` = coincidencia perfecta).
+- **¿Por qué no usamos `accuracy_score`?** Porque K-Means llama «0» y «1» a sus grupos al azar (no sabe cuál es comestible y cuál venenosa). Si K-Means acierta todo pero con los números al revés, `accuracy` daría `0.0`, mientras que ARI y NMI dan `1.0`.
+
+```python
+from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
+
+# Etiqueta binaria (0 = comestible 'e', 1 = venenosa 'p')
+y_bin = (y == "p").astype(int)
+
+# 1. Definir y entrenar KMeans (prueba k=2 como pide el texto, y luego k=6 para comparar)
+kmeans = KMeans(n_clusters=2, random_state=42, n_init="auto")
+kmeans.fit(X_red)
+
+# 2. Catplot: distribución de la clase real dentro de cada cluster
+df_res = pd.DataFrame({"cluster": kmeans.labels_, "class": y})
+ax = sns.catplot(col="cluster", x="class", data=df_res, kind="count", col_wrap=4, height=3.5)
+plt.show()
+
+# 3. Métricas externas: ARI y NMI
+print(f"ARI: {adjusted_rand_score(y_bin, kmeans.labels_):.4f}")
+print(f"NMI: {normalized_mutual_info_score(y_bin, kmeans.labels_):.4f}")
+```
+
+**🔧 Nivel técnico:**
+- **ARI (*Adjusted Rand Index*):** mide la proporción de pares de puntos que caen en el mismo (o distinto) grupo tanto en los clusters como en las clases reales, ajustado por el azar (puede ser ligeramente negativo si es peor que el azar; 0 = aleatorio; 1 = perfecto).
+- **NMI (*Normalized Mutual Information*):** mide cuánta información sobre la clase real te da conocer el cluster, normalizado entre 0 y 1 (basado en entropía).
+- Ambas son **métricas externas** (requieren conocer `y` real) e **invariantes a permutaciones** de las etiquetas de cluster.
+- `col_wrap=4` en `catplot` hace que si hay más de 4 clusters (por ejemplo con `k=6`), baje a una segunda fila automáticamente.
+
+**✅ Idea clave:** para evaluar clusters contra etiquetas reales no se usa `accuracy` sino **ARI** y **NMI**, porque los números de cluster son arbitrarios.
+
+---
+
+### [2026-12-11] `k = 6` vs `k = 2` en K-Means final: pureza vs ARI/NMI
+**❓ Duda:** «¿No hemos visto que el `k` óptimo era 6?» (el texto del notebook habla de `k=2`, pero el código pide «el `k` obtenido» y usa `col_wrap=4`).
+
+**🌱 Nivel básico:** **sí, tienes razón**: tu gráfico daba `k = 6` y el `col_wrap=4` del `catplot` está pensado justo para cuando hay más de 4 clusters. Lo que ocurre al comparar ambos:
+- Con **`k = 6`**: cada cluster suele ser **más puro** (casi todo `e` o casi todo `p`), porque separa los subtipos naturales de setas.
+- Con **`k = 2`**: fuerzas dos grupos para compararlos uno a uno con las dos etiquetas (`e` y `p`).
+
+**🔧 Nivel técnico:** ARI y NMI comparan una partición de $k$ clusters contra una partición de 2 clases. Con $k=6$, aunque cada cluster sea puro (*homogeneidad* alta), las clases reales quedan divididas en varios clusters (*completitud* menor), lo que puede bajar ARI/NMI respecto a un buen $k=2$. Probar ambos (`for k in [2, 6]:`) y comentar la diferencia en el notebook es el enfoque más riguroso.
+
+**✅ Idea clave:** `k = 6` es fiel a los datos (subgrupos puros); `k = 2` es fiel a la etiqueta (2 clases). Comparar ambos da la mejor conclusión.
+
+---
+
+### [2026-12-11] Leer el `catplot` de `k = 6`: pureza de clusters y no confundir `cluster = 2` con `k = 2`
+**❓ Duda:** al ver los 6 gráficos, «¿es correcta la expresión *Pues... sí, era el cluster 2*?».
+
+**🌱 Nivel básico:** ojo, no hay que confundir dos cosas distintas:
+- **`k = 2`** significa «pedirle a K-Means que haga **2 grupos**».
+- **`cluster = 2`** es simplemente **el tercer grupo** de tus 6 clusters (se numeran `0, 1, 2, 3, 4, 5`).
+
+Lo que realmente muestra tu gráfico de `k = 6` es muy bueno:
+- **Clusters 0 y 5:** prácticamente **100 % comestibles (`e`)**.
+- **Clusters 1 y 3:** prácticamente **100 % venenosas (`p`)**.
+- **Cluster 4:** mayoría de `e` con una pequeña proporción de `p`.
+- **Cluster 2:** el **único grupo mezclado** (~730 `p` y ~940 `e`), donde K-Means no distingue bien unas de otras.
+
+**🔧 Nivel técnico:** el resultado valida la elección de `k = 6` del método del codo y Silhouette: K-Means descubre subgrupos con altísima **pureza** (*homogeneidad*) sin haber visto `class`. El solapamiento queda concentrado en un único cluster (`cluster = 2`).
+
+**✅ Idea clave:** en `k = 6`, cuatro clusters son casi puros; el `cluster = 2` es el único donde se mezclan comestibles y venenosas.
+
+---
+
+## ⭐ DESTACADO · ¿Se «elige» un cluster para Machine Learning? (Qué significa un cluster mezclado)
+
+**❓ Duda:** «¿Esto quiere decir que para el machine learning habrá que usar el cluster 2?».
+
+**🌱 Nivel básico:** **no**, no eliges «un cluster». Los 6 clusters son **las 6 cajas en las que K-Means ha repartido todas las setas** (cada seta está en una caja: 0, 1, 2, 3, 4 o 5).
+
+El **cluster 2** no es el bueno; al revés, es el **punto débil** del agrupamiento:
+- Si una seta cae en el **cluster 0 o 5** → casi seguro es **comestible (`e`)**.
+- Si cae en el **cluster 1 o 3** → casi seguro es **venenosa (`p`)**.
+- Si cae en el **cluster 2** → **incertidumbre** (hay casi mitad `e` y mitad `p`): K-Means no sabe separarlas ahí.
+
+En Machine Learning no «usas el cluster 2», usas **todo el modelo K-Means con sus 6 clusters** (o, si quieres predecir con precisión si una seta es venenosa —donde un error mata—, usas un modelo supervisado como Random Forest, que sí sabe resolver también las setas del cluster 2).
+
+**🔧 Nivel técnico:** un modelo de clustering define una **partición completa** del espacio de features en $k$ regiones. La utilidad de cada cluster para inferir una etiqueta externa depende de su **pureza**: alta pureza (clusters 0, 1, 3, 5) = baja entropía condicional $H(y \mid \text{cluster})$; baja pureza (cluster 2) = alta entropía, es decir, las distancias euclídeas en PCA(10) no separan linealmente esas muestras y se requiere un clasificador supervisado no lineal o más variables/algoritmos distintos (GMM, DBSCAN, etc.).
+
+**✅ Idea clave:** no se elige un cluster; el modelo son los 6 clusters juntos, y el cluster 2 es precisamente la zona donde K-Means se confunde.
+
+---
+
+## ⭐ DESTACADO · Comparativa de algoritmos de clustering y métricas (Silhouette, Davies-Bouldin, Calinski-Harabasz, ARI)
+
+**❓ Duda (ejercicio):** definir `evaluar(nombre, labels, X)` con 4 métricas, aplicarla a K-Means, Aglomerativo, GMM y DBSCAN sobre `X_red`, y montar un `DataFrame` comparativo.
+
+**🌱 Nivel básico — Los 4 algoritmos:**
+| Algoritmo | Cómo agrupa | ¿Le dices `k`? |
+|---|---|---|
+| **K-Means** | Busca grupos «redondos» alrededor de un centro (centroide). | Sí |
+| **Aglomerativo** | Empieza con cada punto suelto y va fusionando los más cercanos (jerárquico). | Sí |
+| **GMM** (*Gaussian Mixture*) | Ajusta «campanas» (elipses) y calcula probabilidades de pertenencia. | Sí |
+| **DBSCAN** | Agrupa zonas **densas** de puntos y marca los aislados como ruido (`-1`). | No (`eps`, `min_samples`) |
+
+**Las 4 métricas (cómo leer la tabla):**
+| Métrica | Tipo | ¿Mejor alto o bajo? | Qué mide |
+|---|---|---|---|
+| **Silhouette** | Interna | **Más alto** (máx. 1) | Separación y compacidad |
+| **Davies-Bouldin** | Interna | **Más bajo** (mín. 0) | Solapamiento entre clusters |
+| **Calinski-Harabasz** | Interna | **Más alto** | Dispersión entre grupos vs. dentro |
+| **ARI** | Externa (usa `y_bin`) | **Más alto** (máx. 1) | Coincidencia con la etiqueta real |
+
+```python
+from sklearn.cluster import KMeans, AgglomerativeClustering, DBSCAN
+from sklearn.mixture import GaussianMixture
+from sklearn.metrics import (
+    silhouette_score, davies_bouldin_score,
+    calinski_harabasz_score, adjusted_rand_score
+)
+
+def evaluar(nombre, labels, X):
+    # Si un algoritmo (ej. DBSCAN) devuelve menos de 2 clusters, las métricas internas fallan
+    n_clusters = len(set(labels) - {-1})
+    if len(set(labels)) < 2:
+        return {"Algoritmo": nombre, "Clusters": n_clusters, "Silhouette": np.nan,
+                "Davies-Bouldin": np.nan, "Calinski-Harabasz": np.nan, "ARI": np.nan}
+    return {
+        "Algoritmo": nombre,
+        "Clusters": n_clusters,
+        "Silhouette": silhouette_score(X, labels),
+        "Davies-Bouldin": davies_bouldin_score(X, labels),
+        "Calinski-Harabasz": calinski_harabasz_score(X, labels),
+        "ARI": adjusted_rand_score(y_bin, labels),
+    }
+
+resultados = [
+    evaluar("K-Means (k=6)", KMeans(n_clusters=6, random_state=42, n_init="auto").fit_predict(X_red), X_red),
+    evaluar("Aglomerativo (k=6)", AgglomerativeClustering(n_clusters=6).fit_predict(X_red), X_red),
+    evaluar("GMM (k=6)", GaussianMixture(n_components=6, random_state=42).fit_predict(X_red), X_red),
+    evaluar("DBSCAN", DBSCAN(eps=1.0, min_samples=10).fit_predict(X_red), X_red),
+]
+
+tabla_comp = pd.DataFrame(resultados).set_index("Algoritmo")
+display(tabla_comp.round(4))
+```
+
+**🔧 Nivel técnico:**
+- `GaussianMixture` usa el parámetro `n_components` en lugar de `n_clusters`.
+- En DBSCAN, la etiqueta `-1` representa ruido (*outliers*). `len(set(labels) - {-1})` cuenta los clusters reales excluyendo el ruido. Si `eps` es muy pequeño todo queda como `-1`; si es muy grande todo se funde en 1 solo cluster (`0`), por eso se ajusta `eps` según la escala de `X_red`.
+- `pd.DataFrame(resultados)` convierte una lista de diccionarios (donde cada diccionario es una fila) directamente en una tabla.
+
+**✅ Idea clave:** no existe un único algoritmo ganador siempre; se comparan con varias métricas (recordando que en **Davies-Bouldin** gana el **más bajo**).
+
+---
+
+### [2026-12-11] Cómo leer nuestra tabla comparativa de clustering
+**❓ Duda:** «No tengo ni idea de qué significa esta tabla» (KMeans, AgglomerativeClustering, GaussianMixture, DBSCAN).
+
+**🌱 Nivel básico (el resumen en 3 puntos):**
+1. **Triple empate en cabeza:** **K-Means**, **GMM** y **Aglomerativo** sacan casi exactamente las mismas notas (`silhouette ~0.40`, `calinski ~3200`, `ARI ~0.26–0.27`). **K-Means** gana por los pelos en Silhouette (`0.4045`) y Calinski-Harabasz (`3229.16`), además de ser el más rápido y simple. **Aglomerativo** gana por unas milésimas en ARI (`0.2692`).
+2. **DBSCAN queda último** en casi todo (`silhouette 0.1850`, `calinski 1152.66`, `ARI 0.2345`), aunque saca el mejor (más bajo) Davies-Bouldin (`1.0871`). Con `eps=1.0` suele generar clusters desiguales y puntos de ruido (`-1`) que hunden Silhouette y Calinski.
+3. **¿Por qué el ARI es ~0.26 si antes vimos 4 clusters casi puros?** Porque estamos comparando **6 clusters** contra solo **2 clases** (`e`/`p`): ARI penaliza que las setas comestibles estén repartidas en varios clusters distintos, aunque cada cluster sea puro.
+
+**🔧 Nivel técnico:**
+- Que K-Means, Aglomerativo (Ward por defecto) y GMM converjan casi al mismo resultado confirma que la estructura de 6 grupos en `X_red` es **robusta** y aproximadamente convexa/esférica.
+- Davies-Bouldin puede favorecer a DBSCAN si forma clusters pequeños muy compactos o si el cluster de ruido `-1` altera las dispersiones medias, por eso nunca se decide mirando una sola métrica.
+
+**✅ Idea clave:** K-Means, GMM y Aglomerativo empatan arriba (K-Means es la opción más práctica por sencillez y velocidad); DBSCAN necesita ajuste fino de `eps` y aquí no mejora a los otros tres.
+
+---
+
+### [2026-12-11] Qué mide cada una de las 4 métricas de clustering (analogía de los 4 jueces)
+**❓ Duda:** «¿Qué son las cosas que hay puestas en las columnas (`silhouette`, `davies_bouldin`, `calinski_harabasz`, `ARI`)?».
+
+**🌱 Nivel básico (analogía de grupos en un patio):** imagina que cada algoritmo reparte puntos en grupos por un patio. Las 4 columnas son **4 jueces** poniendo nota a ese reparto:
+1. **`silhouette` (de -1 a +1, ↑ mejor):** pregunta a cada punto «¿estás mucho más cerca de los tuyos que del grupo vecino?». `+1` = muy claro, `0` = en la frontera, negativo = en el grupo equivocado.
+2. **`davies_bouldin` (desde 0, ↓ mejor):** mide cuánto se **solapan o estorban** los grupos entre sí. Grupos anchos y pegados = número alto (malo); grupos compactos y separados = número bajo (bueno).
+3. **`calinski_harabasz` (desde 0, ↑ mejor):** divide lo **lejos** que están los grupos entre sí entre lo **apretados** que están los puntos dentro de cada grupo. Por eso da números grandes (~3200).
+4. **`ARI` (hasta 1, ↑ mejor):** el **único juez que mira las respuestas reales (`y_bin`)**. Comprueba si setas de la misma clase real cayeron juntas, descontando el acierto por pura suerte (`0` = azar, `1` = perfecto).
+
+**🔧 Nivel técnico:**
+- **Métricas internas** (`silhouette`, `davies_bouldin`, `calinski_harabasz`): solo usan `X` y `labels`. Son las que se usan en problemas no supervisados reales donde no existe `y`.
+  - *Silhouette:* media de $(b_i - a_i)/\max(a_i, b_i)$.
+  - *Davies-Bouldin:* media del peor cociente de dispersión interna frente a distancia entre centroides, $(\sigma_i + \sigma_j)/d(c_i, c_j)$.
+  - *Calinski-Harabasz:* cociente entre dispersión entre clusters y dispersión intra-cluster (similar al estadístico F de ANOVA).
+- **Métrica externa** (`ARI`, *Adjusted Rand Index*): compara `labels` contra `y_bin` corrigiendo el azar; solo es posible cuando dispones de la etiqueta real para validar.
+
+**✅ Idea clave:** las 3 primeras miden la **forma geométrica** de los grupos (sin etiquetas); ARI mide si coinciden con la **realidad** (con etiquetas).
+
+---
+
+### [2026-12-11] Dendrograma (clustering jerárquico) con `scipy`
+**❓ Duda (ejercicio):** tomar una muestra de `X_red`, calcular `linkage(..., method='ward')` y dibujar `dendrogram(...)`.
+
+**🌱 Nivel básico:** un **dendrograma** es como un árbol genealógico de tus datos:
+- Abajo del todo cada seta empieza sola.
+- Poco a poco se van uniendo las más parecidas formando ramas.
+- La **altura** a la que se unen dos ramas indica cuánto se diferenciaban: uniones bajas = muy parecidas; uniones muy altas = muy distintas.
+- Si trazas una línea horizontal imaginaria por donde los palos verticales son más largos, el número de ramas que cortas te sugiere cuántos clusters naturales hay.
+
+```python
+from scipy.cluster.hierarchy import linkage, dendrogram
+
+# 1. Tomar una muestra de X_red
+rng = np.random.default_rng(42)
+X_muestra = X_red[rng.choice(len(X_red), size=200, replace=False)]
+
+# 2. linkage(..., method='ward')
+Z = linkage(X_muestra, method="ward")
+
+# 3. dendrogram(...) para visualizar la jerarquia
+plt.figure(figsize=(10, 5))
+dendrogram(Z, no_labels=True)
+plt.title("Dendrograma (muestra de 200 setas · método Ward)")
+plt.xlabel("Muestras")
+plt.ylabel("Distancia")
+plt.show()
+```
+
+**🔧 Nivel técnico:**
+- **Por qué no usamos `X_red.sample(...)`:** `X_red` es un array de NumPy (`ndarray`, salido de `PCA.fit_transform`), y `.sample()` solo existe en `DataFrame` de pandas. Por eso elegimos índices aleatorios sin reemplazo con `rng.choice(..., replace=False)`.
+- **`method="ward"`:** en cada paso fusiona el par de clusters que produce el **menor incremento de varianza interna** (criterio similar a la inercia de K-Means; produce grupos compactos).
+- `Z` es la matriz de enlaces (*linkage matrix*) de forma `(n-1, 4)`: cada fila indica qué dos clusters se unen, a qué distancia y cuántas muestras tiene el grupo resultante.
+- `no_labels=True` oculta los 200 índices del eje X para que no se amontonen.
+- `scipy` ya viene instalada con `scikit-learn`, pero al importarla directamente conviene añadir `scipy` a `requirements.txt`.
+
+**✅ Idea clave:** en un dendrograma, la altura del puente mide la diferencia entre grupos; cortar por los puentes largos sugiere el número de clusters.
+
+---
+
+### [2026-12-11] Cómo leer nuestro dendrograma (regla del corte horizontal)
+**❓ Duda:** «¿Y esto cómo se lee?» (al ver el dendrograma de 200 setas).
+
+**🌱 Nivel básico:** se lee de **abajo hacia arriba** (donde se van juntando las setas) o haciendo un **corte con una línea horizontal** imaginaria: el número de líneas verticales que atravieses es el número de clusters.
+- **Si cortas a altura `20`:** atraviesas **2 líneas** → 2 grandes bloques.
+- **Si cortas a altura `17`:** atraviesas **3 líneas** → los 3 colores que pinta `scipy` (naranja, verde y rojo).
+- **Si cortas a altura `10`** (en mitad de los «palos largos», justo antes de que las ramas se partan en mil trocitos por debajo de 7.5): atraviesas **6 líneas** (4 dentro del bloque naranja + 1 verde + 1 roja) → **¡los mismos 6 clusters que nos dio K-Means!**
+
+**🔧 Nivel técnico:**
+- El eje Y (**Distancia**) representa el coste de fusión de Ward (incremento de varianza al unir dos grupos). Los saltos verticales largos indican que fusionar esos grupos obligaría a juntar cosas muy distintas.
+- Los colores por defecto de `scipy.cluster.hierarchy.dendrogram` se asignan cortando automáticamente en `color_threshold = 0.7 * max(distancia)` (aquí ~16, por eso salen 3 colores). Si pasas `color_threshold=10` (o añades `plt.axhline(10, color="gray", linestyle="--")`), verás coloreados directamente los **6 clusters**.
+
+**✅ Idea clave:** busca el tramo de palos verticales largos, traza una línea horizontal ahí y cuenta cuántas líneas cortas; aquí sale `6`, confirmando el codo y Silhouette.
+
+---
+
+### [2026-12-11] Dendrograma desde cero: ¿qué es la «distancia»?
+**❓ Duda:** «Explícamelo más didáctico y simple que no lo entiendo. ¿La distancia qué es?».
+
+**🌱 Nivel básico:**
+**«Distancia» = cuánto se diferencian dos setas (o dos grupos).**
+- **Distancia `0`:** son gemelas (mismas características).
+- **Distancia baja (`1` o `2`):** se parecen muchísimo, solo cambia un detalle (como una manzana roja y una verde).
+- **Distancia alta (`15` o `20`):** no se parecen casi en nada (como una manzana y un plátano).
+
+**Cómo se dibuja el árbol (de abajo hacia arriba):**
+1. En el suelo (`0`) están las 200 setas sueltas.
+2. El algoritmo junta primero las más parecidas con un **puentecito bajito** (poca diferencia).
+3. Luego va juntando grupitos un poco más distintos con puentes más altos.
+4. Al llegar a altura ~7 quedan **6 grupos**. Como esos 6 grupos son bastante distintos entre sí, el siguiente puente ya salta hasta altura `12`, luego `14`, `15`, `19` y `23` (arriba del todo, cuando junta todo en un único montón).
+
+Por eso esos **palos largos vacíos** entre `7` y `12` significan: *«aquí hay 6 familias naturales; si sigues subiendo, empiezas a mezclar cosas muy distintas»*.
+
+**🔧 Nivel técnico:** cada seta en `X_red` es un punto con 10 coordenadas numéricas (las 10 componentes de PCA). La distancia entre dos puntos es la distancia euclídea en ese espacio de 10 dimensiones; con `method="ward"`, la altura del puente representa el incremento de suma de distancias al cuadrado (varianza) que provoca fusionar esos dos grupos.
+
+**✅ Idea clave:** distancia = grado de diferencia. Puente bajito = muy parecidos; puente alto = muy distintos.
+
+---
+
+### [2026-12-11] Por qué el dendrograma sigue subiendo y qué es el «salto grande»
+**❓ Duda:** «No entiendo por qué cuando ya ha formado 6 grupos (altura 7) da un salto grande a puentes en 12, 14, 15, 19 y 23».
+
+**🌱 Nivel básico:**
+1. **El algoritmo no sabe parar:** su única regla es *«mientras quede más de 1 grupo, junta los dos menos distintos»*. Por eso empieza en 200 (abajo) y **siempre** acaba en 1 montón arriba del todo (`23`).
+2. **Qué significa el «salto grande» en tu dibujo:**
+   - Entre altura **`0` y `7`** hay muchísimos puentes pegaditos (junta setas muy parecidas).
+   - Entre altura **`7` y `12`** hay una **franja vacía sin ningún puente**: solo 6 líneas verticales subiendo en paralelo. ¿Por qué? Porque los 6 grupos que quedan ya son muy distintos entre sí (ni los dos más cercanos bajan de distancia `12`).
+   - Como el algoritmo está obligado a seguir hasta quedarse con 1, los va juntando a la fuerza de uno en uno: en `12` (quedan 5), en `14` (quedan 4), en `15` (quedan 3), en `19` (quedan 2) y en `23` (queda 1).
+
+**🔧 Nivel técnico:** en clustering jerárquico aglomerativo, el árbol registra toda la secuencia de $n-1$ fusiones. El criterio visual del «mayor salto vertical» (*largest vertical gap*) identifica el corte donde la distancia entre fusiones consecutivas se dispara, indicando que las fusiones posteriores unen clusters heterogéneos.
+
+**✅ Idea clave:** la franja vacía sin puentes (entre 7 y 12) te marca dónde parar: antes junta parecidos, después junta distintos a la fuerza.
+
+---
+
+### [2026-12-11] ¿Elegir `k` en clustering es subjetivo?
+**❓ Duda / reflexión:** «Vamos, que en cierta manera es un poco subjetivo».
+
+**🌱 Nivel básico:** **sí, totalmente.** En aprendizaje no supervisado no hay una hoja de respuestas única: elegir 2, 3 o 6 clusters depende de **qué nivel de detalle** necesites para tu problema (igual que puedes clasificar animales en 2 grupos —vertebrados/invertebrados— o en 6 —mamíferos, aves, reptiles…— y ambos son válidos).
+
+**🔧 Nivel técnico:** elegir `k` combina **evidencia cuantitativa** (codo, Silhouette, Davies-Bouldin, saltos del dendrograma) con **criterio del dominio** (interpretabilidad y utilidad de los grupos). Por eso se justifican siempre las decisiones combinando varias métricas y no una sola.
+
+**✅ Idea clave:** en no supervisado no existe un único `k` «verdadero»; se elige el que mejor combina las métricas con la utilidad para el problema.
+
+---
+
+### [2026-12-11] DBSCAN: distancia euclídea vs. distancia de Jaccard
+**❓ Duda (ejercicio):** comparar `DBSCAN` con `metric='euclidean'` sobre `X_red` y `metric='jaccard'` sobre el one-hot binario `X`, y ver cuál logra mejor ARI.
+
+**🌱 Nivel básico:** cuando los datos son listas de «sí / no» (unos y ceros del *one-hot*), la distancia normal (euclídea) cuenta como «parecido» que dos setas tengan un `0` en los mismos 90 rasgos que **ninguna** tiene. La **distancia de Jaccard** ignora esos `0–0` y solo mira los rasgos que sí tienen (`1`): `0` = comparten todos sus rasgos, `1` = no comparten ninguno.
+
+```python
+# Comparar DBSCAN con metric='euclidean' (sobre X_red) y metric='jaccard'
+# (sobre el one-hot binario). Observar cual recupera mejor la estructura (ARI).
+
+db_euc = DBSCAN(eps=1.0, min_samples=10, metric="euclidean").fit_predict(X_red)
+db_jac = DBSCAN(eps=0.5, min_samples=10, metric="jaccard").fit_predict(X.astype(bool))
+
+print(f"Euclídea -> clusters: {len(set(db_euc) - {-1})}, ARI: {adjusted_rand_score(y_bin, db_euc):.4f}")
+print(f"Jaccard  -> clusters: {len(set(db_jac) - {-1})}, ARI: {adjusted_rand_score(y_bin, db_jac):.4f}")
+```
+
+**🔧 Nivel técnico:**
+- $d_{\text{Jaccard}}(A, B) = 1 - \frac{|A \cap B|}{|A \cup B|} \in [0, 1]$. Al estar acotada entre `0` y `1`, `eps` debe estar en `(0, 1)` (p. ej. `0.5`; con `eps=1.0` todo quedaría en 1 solo cluster).
+- `X.astype(bool)` evita el `DataConversionWarning` de scikit-learn al usar `metric="jaccard"`.
+- Con 8124 filas, `metric="jaccard"` usa búsqueda por fuerza bruta y tarda unos segundos más que euclídea sobre `X_red`.
+
+**✅ Idea clave:** para datos binarios / *one-hot*, Jaccard mide similitud solo por los rasgos presentes (`1`), ignorando los ceros compartidos.
+
+---
+
+### [2026-12-11] Isolation Forest (detección de anomalías) y visualización final
+**❓ Duda (últimas celdas de Mushrooms):** comparar visualmente los clusters de K-Means frente a la etiqueta real en PCA(2), y detectar setas atípicas con `IsolationForest`.
+
+**🌱 Nivel básico:**
+- **Isolation Forest** sirve para encontrar los casos **raros o atípicos** (anomalías) sin usar etiquetas. Funciona haciendo cortes aleatorios en los datos: un punto raro en una esquina queda aislado en muy pocos cortes; un punto normal en medio de la multitud necesita muchos cortes.
+- **`contamination=0.05`** le indica qué porcentaje aproximado de anomalías esperamos (aquí un 5 %).
+- **`predict`** devuelve **`1`** para normal y **`-1`** para anomalía.
+
+```python
+from sklearn.ensemble import IsolationForest
+
+iso = IsolationForest(contamination=0.05, random_state=42)
+iso.fit(X_red)
+anomalias = iso.predict(X_red)   # 1 = normal, -1 = anomalía
+print("Anomalías detectadas:", (anomalias == -1).sum())
+```
+
+**🔧 Nivel técnico:** `IsolationForest` construye un bosque de árboles de decisión aleatorios (*iTrees*) y calcula la longitud media del camino hasta aislar cada muestra; caminos cortos = mayor puntuación de anomalía (`decision_function` / `score_samples`). Es rápido ($O(n \log n)$) y no asume distribución gaussiana. En DBSCAN con Jaccard, si `eps=0.5` junta casi todo en 1 bloque (`ARI ~0`), bajar `eps` a `0.30`–`0.35` permite que aparezcan los clusters reales porque la distancia Jaccard entre setas de distinta familia suele rondar `0.3–0.5`.
+
+**✅ Idea clave:** Isolation Forest aísla lo raro en pocos cortes (`-1` = anomalía, `1` = normal).
+
+---
+
+## ⭐ DESTACADO · Supervisado (predecir) vs. No supervisado (descubrir grupos)
+
+**❓ Duda:** «Entonces, el modelo que vamos a usar para predicción es K-Means? ¿Hasta ahora hemos estado probando qué algoritmo funciona mejor para predecir?».
+
+**🌱 Nivel básico:** **no exactamente**, hay dos mundos distintos:
+- **Para PREDECIR si una seta es comestible o venenosa (cuando TIENES etiquetas):** usarías **Random Forest** (aprendizaje **supervisado**), que roza el 100 % de acierto. En tu gráfico ves que abajo a la izquierda las azules (`e`) y naranjas (`p`) se mezclan: ahí K-Means se equivocaría (nadie se jugaría la vida comiéndose una seta con K-Means).
+- **Para DESCUBRIR GRUPOS cuando NO tienes etiquetas (aprendizaje no supervisado):** ahí no puedes usar Random Forest. Entre los 4 algoritmos de clustering que hemos puesto a competir, **K-Means** (empatado con GMM y Aglomerativo) es el que mejor ha descubierto la estructura natural: **sin haber visto nunca `class`**, clavó por sí solo la isla de abajo a la derecha (100 % venenosas) y la nube de arriba (casi 100 % venenosas).
+
+**🔧 Nivel técnico:** el clustering no es un clasificador predictivo; su objetivo es segmentar/descubrir estructura latente (p. ej. segmentación de clientes, taxonomía, reducción de ruido). En este ejercicio usamos un dataset que *sí* tiene etiqueta solo como «laboratorio» para poder validar externamente (con ARI, NMI y este gráfico lado a lado) cuánto es capaz de recuperar un algoritmo no supervisado a ciegas.
+
+**✅ Idea clave:** si tienes etiquetas y quieres **predecir** → supervisado (Random Forest). Si no tienes etiquetas y quieres **descubrir grupos** → no supervisado (K-Means / GMM / Aglomerativo).

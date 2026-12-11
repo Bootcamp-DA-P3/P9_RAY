@@ -103,3 +103,42 @@ y_sample = y_train.loc[X_sample.index]
 X_tsne = TSNE(n_components=2, perplexity=30, random_state=42).fit_transform(X_sample)
 sns.scatterplot(x=X_tsne[:, 0], y=X_tsne[:, 1], hue=y_sample, alpha=0.6)
 ```
+
+## K-Means (codo + silhouette)
+```python
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+
+for k in range(2, 11):   # siempre desde 2 (con k=1 silhouette falla)
+    km = KMeans(n_clusters=k, random_state=42, n_init="auto")
+    labels = km.fit_predict(X_red)
+    inercias.append(km.inertia_)                   # codo: donde se frena la bajada
+    silhouettes.append(silhouette_score(X_red, labels))  # cuanto más alto, mejor (-1 a 1)
+```
+
+## Evaluar clusters contra etiqueta real (ARI y NMI)
+```python
+from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
+y_bin = (y == "p").astype(int)
+adjusted_rand_score(y_bin, labels)            # 0 = azar, 1 = perfecto (invariante al orden de etiquetas)
+normalized_mutual_info_score(y_bin, labels)   # 0 = sin info mutua, 1 = perfecto
+```
+
+## Métricas de clustering
+- **Silhouette** (↑ mejor, -1 a 1) · **Calinski-Harabasz** (↑ mejor) · **Davies-Bouldin** (**↓ mejor**, ≥0)
+- **ARI** / **NMI** (↑ mejor, externas: comparan con `y_bin`)
+- **DBSCAN:** `-1` = ruido; no usa `k` sino `eps` y `min_samples`. **GMM:** usa `n_components`.
+
+## Dendrograma (scipy)
+```python
+from scipy.cluster.hierarchy import linkage, dendrogram
+Z = linkage(X_muestra, method="ward")
+dendrogram(Z, no_labels=True)
+```
+
+## Isolation Forest (anomalías)
+```python
+from sklearn.ensemble import IsolationForest
+iso = IsolationForest(contamination=0.05, random_state=42).fit(X_red)
+anomalias = iso.predict(X_red)   # 1 = normal, -1 = anomalía
+```

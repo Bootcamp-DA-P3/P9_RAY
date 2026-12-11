@@ -82,6 +82,98 @@
 - **Resultado:** `main` y `origin/main` sincronizadas. `teoria/` no está en el commit. Queda por confirmar en el navegador que GitHub muestra el commit.
 - **Pendiente:** las bitácoras tienen cambios posteriores sin commitear.
 
+### [2026-12-11 14:11–14:37] Paso 13 – Exploración de nulos y valores únicos (Mushrooms)
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Revisé nulos con `isnull().sum()`, calculé la tabla de valores únicos (`n_values`) y comprobé los valores de `stalk-root` (`'?'` como nulo encubierto en 2480 filas) y `veil-type` (valor único `'p'`).
+- **Por qué:** Identificar datos faltantes ocultos y columnas sin información antes de modelar.
+- **Resultado:** Confirmado que no hay `NaN` explícitos, pero sí `'?'` en `stalk-root` y una columna constante (`veil-type`). Descartado convertir a `category` por ser un dataset pequeño (1,4 MB).
+
+### [2026-12-11 19:40–19:50] Paso 14 – Limpieza: imputación con moda y eliminación de columna constante
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Imputé `'?'` en `stalk-root` con la moda calculada excluyendo `'?'` (`'b'`), y eliminé `veil-type` con `drop(columns=...)`.
+- **Por qué:** Conservar las 8124 filas (quitar `'?'` suponía perder el 30 %) y eliminar variables de varianza cero.
+- **Resultado:** Dataset limpio con 22 columnas (21 predictoras + `class`).
+
+### [2026-12-11 19:52–20:13] Paso 15 – Separación `X`/`y`, codificación *one-hot* y `train_test_split`
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`, `reports/chuleta.md`
+- **Qué hice:** Separé `X` (predictoras) e `y` (`class`), apliqué `pd.get_dummies` para pasar variables categóricas nominales a numéricas, y ejecuté `train_test_split(X, y, test_size=0.33, random_state=42)`. Se creó además `reports/chuleta.md` como resumen rápido de estudio.
+- **Por qué:** Los algoritmos de sklearn requieren entradas numéricas sin introducir órdenes artificiales entre categorías.
+- **Resultado:** Datos divididos en entrenamiento (67 %) y prueba (33 %) listos para PCA y modelado.
+
+### [2026-12-11 20:14–20:27] Paso 16 – Visualización inicial con PCA (2 componentes)
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Ajusté `PCA(n_components=2)` sobre `X_train`, proyecté con `transform` y pinté un scatterplot coloreado por `y_train` (explorando paletas `tab:` y opciones accesibles para daltonismo).
+- **Por qué:** Comprobar visualmente en 2D si las clases comestible/venenosa muestran separación.
+- **Resultado:** Gráfico 2D generado correctamente.
+
+### [2026-12-11 20:29–20:32] Paso 17 – Línea base supervisada con Random Forest
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Entrené `RandomForestClassifier(n_estimators=100, random_state=42)` sobre `X_train`, `y_train` y evalué la precisión en `X_test`.
+- **Por qué:** Tener una referencia supervisada de cuánta información contienen los datos antes de pasar al clustering no supervisado.
+- **Resultado:** Línea base calculada.
+
+### [2026-12-11 20:34–20:41] Paso 18 – Creación de `requirements.txt` (hecho por mí)
+- **Fichero:** `requirements.txt`
+- **Qué hice:** Creé `requirements.txt` en la raíz con las dependencias usadas en los notebooks (`pandas`, `numpy`, `seaborn`, `matplotlib`, `scikit-learn`), una por línea.
+- **Por qué:** Permitir instalar todas las librerías del proyecto de una vez con `pip install -r requirements.txt`.
+- **Resultado:** Archivo listo en la raíz (pendiente de enlazar en el apartado Requisitos de `README.md`).
+
+### [2026-12-11 20:50–21:06] Paso 19 – Curva de precisión vs. número de componentes PCA
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Bucle `for` probando PCA con distinto número de componentes + Random Forest sobre `X_train`/`X_test` (siempre `fit_transform` en train y `transform` en test), graficado con `sns.lineplot`, ajustando eje X (`plt.xticks`) y zoom en Y (`plt.ylim`).
+- **Por qué:** Determinar cuántas componentes bastan para conservar casi toda la capacidad predictiva.
+- **Resultado:** Hacia ~6–10 componentes la precisión ya roza el 1.00.
+
+### [2026-12-11 21:14–21:20] Paso 20 – Visualización no lineal con t-SNE
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Tomé una muestra de `X_train` (y sus etiquetas `y_train.loc[...]`), calculé `TSNE(n_components=2, perplexity=30, random_state=42)` y pinté el scatterplot en azul y naranja (`palette={"e": "tab:blue", "p": "tab:orange"}`).
+- **Por qué:** Explorar la separación no lineal de los grupos en 2D (descartado 3D estático por legibilidad).
+- **Resultado:** Embedding 2D visualizado con grupos bien diferenciados.
+
+### [2026-12-11 21:23–22:08] Paso 21 – Inicio de Clustering: `X_red` (PCA 10) y K-Means (Codo + Silhouette)
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Reduje `X` completo a 10 componentes con PCA (`X_red`) y ejecuté un bucle de `KMeans` para `k` de 2 a 10 guardando inercia y `silhouette_score`, graficando ambas curvas lado a lado.
+- **Por qué:** Elegir el número de clusters óptimo sin usar las etiquetas.
+- **Resultado:** Tanto el método del codo como el pico de Silhouette (> 0.40) apuntan a **`k = 6`** como estructura geométrica óptima (frente a `k = 2` clases reales).
+
+### [2026-12-11 22:10–22:19] Paso 22 – K-Means final (`k=6`), `catplot` y métricas externas
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Entrené `KMeans(n_clusters=6)` sobre `X_red` y pinté el `catplot` de `class` por cluster.
+- **Por qué:** Comprobar si los 6 clusters geométricos coinciden con setas comestibles (`e`) y venenosas (`p`).
+- **Resultado:** 4 de los 6 clusters son prácticamente puros (`0` y `5` casi 100 % `e`; `1` y `3` casi 100 % `p`), el `4` es mayoritariamente `e` y solo el **`cluster = 2`** mezcla ambas clases (~730 `p` vs ~940 `e`). Esto confirma que `k = 6` separa muy bien subtipos reales de setas sin ver la etiqueta.
+
+### [2026-12-11 22:27–22:31] Paso 23 – Comparativa de algoritmos (K-Means, Aglomerativo, GMM y DBSCAN)
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Ejecuté `evaluar(nombre, labels, X)` para los 4 algoritmos (`k=6` en K-Means, Aglomerativo y GMM; `eps=1.0, min_samples=10` en DBSCAN) sobre `X_red`.
+- **Por qué:** Comparar qué algoritmo agrupa mejor los datos con métricas internas y validar con ARI.
+- **Resultado:** Empate técnico en cabeza entre K-Means (`silhouette 0.4045`, `CH 3229.16`), GMM (`0.4014`) y Aglomerativo (`ARI 0.2692`, el más alto por milésimas). DBSCAN queda por detrás (`silhouette 0.1850`, `ARI 0.2345`), aunque marca el menor Davies-Bouldin (`1.0871`).
+
+### [2026-12-11 22:36–22:39] Paso 24 – Dendrograma (clustering jerárquico)
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Ejecuté el dendrograma con 200 muestras de `X_red` y `linkage(..., method="ward")`.
+- **Por qué:** Visualizar la jerarquía de agrupamiento y las distancias de fusión entre grupos.
+- **Resultado:** Al cortar el árbol en la zona más limpia (altura ~10, donde los palos verticales son más largos antes de empezar a subdividirse) salen **exactamente 6 ramas** (4 dentro del bloque naranja + 1 verde + 1 roja), confirmando el `k = 6` del codo y Silhouette. (Cortando a ~17 salen 3 grandes bloques y a ~20 salen 2.)
+
+### [2026-12-11 23:00–23:02] Paso 25 – DBSCAN: euclídea vs. Jaccard
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Ejecuté DBSCAN euclídea (`eps=1.0`, 13 clusters, `ARI 0.2345`) y Jaccard (`eps=0.5`, 2 clusters, `ARI 0.0009`). Con `eps=0.5` Jaccard era demasiado amplio y unió casi todo; propuesto probar `eps=0.35`.
+- **Por qué:** Ver la sensibilidad de DBSCAN al radio `eps` y a la métrica de distancia.
+- **Resultado:** Euclídea `ARI 0.2345`; Jaccard pendiente de ajustar `eps`.
+
+### [2026-12-11 23:02–23:11] Paso 26 – Visualización final (K-Means vs. etiqueta) e Isolation Forest
+- **Fichero:** `trabajo/Clustering-Mushrooms_notebook.ipynb`
+- **Qué hice:** Ejecuté el scatter paralelo en PCA(2) (clusters de K-Means `k=6` vs. etiqueta real) y completé la detección de anomalías con `IsolationForest(contamination=0.05)` sobre `X_red`.
+- **Por qué:** Cerrar el notebook de Mushrooms verificando visualmente qué grupos recuperó K-Means sin etiquetas y localizando las muestras atípicas.
+- **Resultado:** Notebook de Mushrooms completado. Listo para mover a `entrega/` y preparar el push a `Bootcamp-DA-P3`.
+
+### [2026-12-11 23:17] Paso 27 – Actualización de `README.md` y `requirements.txt`
+- **Fichero:** `README.md`, `requirements.txt`
+- **Qué hice:** Añadí `scipy` a `requirements.txt` (conservando mis comentarios) y actualicé `README.md` en español e inglés (Mushrooms marcado como Entregado, conclusiones de Mushrooms y bloque de Requisitos).
+- **Por qué:** Dejar la documentación lista para el commit y la entrega en `Bootcamp-DA-P3`.
+- **Resultado:** Documentación lista; pendiente mover el notebook a `entrega/`, hacer commit y push al repositorio de la organización.
+
+---
+
 ### Lista de comprobación de la entrega (Aula Virtual · Proyecto IX)
 - **Briefing:** `github.com/Factoria-F5-madrid/DA-Project-Unsupervised-ML` (revisar qué entregables pide).
 - **Formulario:** equipo + nombre del repositorio; el prefijo `https://github.com/Bootcamp-DA-P3/` es fijo.
