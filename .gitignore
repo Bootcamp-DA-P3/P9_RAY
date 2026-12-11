@@ -1,0 +1,10 @@
+# Material teórico (no se sube / theory material, not tracked)
+teoria/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
